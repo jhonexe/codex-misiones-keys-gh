@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CODEX MISIONES - Generador de Keys</title>
+<style>
+  :root{--bg:#1f2023;--card:#2b2e33;--border:#44484f;--text:#e8eaed;--muted:#a7acb4;--ok:#8cb89f;--bad:#d69a9a;--warn:#d3c29a;}
+  *{box-sizing:border-box} body{margin:0;font-family:Segoe UI,system-ui,sans-serif;background:linear-gradient(160deg,#1b1c1f,#26292e);color:var(--text);min-height:100vh;padding:24px;}
+  .wrap{max-width:900px;margin:0 auto}
+  .hero{background:rgba(48,51,57,.92);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:24px;box-shadow:0 10px 30px rgba(0,0,0,.25);margin-bottom:18px}
+  h1{margin:0;font-size:28px} .sub{color:var(--muted);margin-top:6px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:800px){.grid{grid-template-columns:1fr}}
+  .card{background:rgba(48,51,57,.9);border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:18px}
+  label{display:block;font-size:12px;color:var(--muted);margin:10px 0 6px;font-weight:600}
+  input,select{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--border);background:#1f2125;color:var(--text);outline:none}
+  button{margin-top:14px;width:100%;padding:12px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:#4d5661;color:#fff;font-weight:700;cursor:pointer}
+  button:hover{background:#5a6572}
+  .row{display:flex;gap:10px}.row>*{flex:1}
+  .msg{margin-top:10px;font-size:13px;color:var(--muted);min-height:18px}
+  .ok{color:var(--ok)} .bad{color:var(--bad)} .warn{color:var(--warn)}
+  .keybox{margin-top:10px;padding:14px;border-radius:10px;background:#1f2125;border:1px solid var(--border)}
+  .key{font-family:Consolas,monospace;font-weight:700;font-size:20px;letter-spacing:1px;word-break:break-all}
+  .small{font-size:12px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;font-size:13px} th,td{padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left}
+  th{color:var(--muted);font-size:11px;text-transform:uppercase}
+  .pill{display:inline-block;padding:4px 9px;border-radius:999px;font-size:11px;font-weight:700}
+  .p-ok{background:rgba(140,184,159,.15);color:var(--ok)} .p-bad{background:rgba(214,154,154,.15);color:var(--bad)}
+  code{background:#1a1b1e;padding:2px 6px;border-radius:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <h1>CODEX MISIONES · Generador de Keys</h1>
+    <div class="sub">Genera keys temporales (firmadas) para la app. Funciona 100% en GitHub Pages (sin servidor).</div>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <h3 style="margin:0 0 6px 0">Generar key temporal</h3>
+      <div class="small">La key incluye la expiración y una firma. La app la valida con el mismo secreto.</div>
+      <label>Secreto admin (debe coincidir con el de la app)</label>
+      <input id="secret" type="password" placeholder="Secreto admin" value="codex-admin-2026">
+      <label>Duración</label>
+      <div class="row">
+        <select id="preset" onchange="toggleCustom()">
+          <option value="1">1 hora</option>
+          <option value="6">6 horas</option>
+          <option value="24" selected>24 horas (1 día)</option>
+          <option value="72">72 horas (3 días)</option>
+          <option value="168">168 horas (7 días)</option>
+          <option value="720">720 horas (30 días)</option>
+          <option value="custom">Personalizado…</option>
+        </select>
+        <input id="hours" type="number" min="1" value="24" style="display:none" placeholder="Horas">
+      </div>
+      <label>Nota (solo para tu registro local)</label>
+      <input id="note" type="text" placeholder="Ej: cliente / prueba">
+      <button onclick="generateKey()">Generar key</button>
+      <div id="genMsg" class="msg"></div>
+      <div id="lastKey" style="display:none" class="keybox">
+        <div class="small">Key generada (cópiala):</div>
+        <div class="key" id="lastKeyVal"></div>
+        <div class="small" id="lastKeyExp" style="margin-top:8px"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+        <div>
+          <h3 style="margin:0">Historial local</h3>
+          <div class="small">Se guarda solo en este navegador (localStorage).</div>
+        </div>
+        <button style="width:auto;margin:0;padding:8px 10px;background:#3a3e45" onclick="clearHistory()">Limpiar</button>
+      </div>
+      <div style="overflow:auto;margin-top:10px">
+        <table>
+          <thead><tr><th>Key</th><th>Expira</th><th>Nota</th><th>Estado</th></tr></thead>
+          <tbody id="tbody"><tr><td colspan="4" class="small">Sin keys aún.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:18px">
+    <h3 style="margin:0 0 8px 0">Cómo funciona (solo GitHub)</h3>
+    <div class="small" style="line-height:1.7">
+      Esta página está alojada en <b>GitHub Pages</b>. Las keys son <b>firmadas (HMAC-SHA256)</b> e incluyen la fecha de expiración dentro de la propia key.
+      La app <b>CODEX MISIONES</b> verifica la firma y la expiración localmente con el mismo secreto, sin servidor.
+      <br><br><b>Importante:</b> cambia el secreto por uno propio y usa el mismo secreto en la app (archivo <code>secret.txt</code> junto al .exe o recompilando).
+    </div>
+  </div>
+</div>
+<script>
+const ALPH = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; // base32
+function toBase32(bytes){
+  let bits=0, value=0, out='';
+  for(let i=0;i<bytes.length;i++){ value=(value<<8)|bytes[i]; bits+=8; while(bits>=5){ out+=ALPH[(value>>(bits-5))&31]; bits-=5; } }
+  if(bits>0) out+=ALPH[(value<<(5-bits))&31];
+  return out;
+}
+function fromUtf8(s){ return new TextEncoder().encode(s); }
+async function hmacSha256(secret, data){
+  const key = await crypto.subtle.importKey('raw', fromUtf8(secret), {name:'HMAC', hash:'SHA-256'}, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, data);
+  return new Uint8Array(sig);
+}
+function hexToBytes(hex){ const out=new Uint8Array(hex.length/2); for(let i=0;i<out.length;i++) out[i]=parseInt(hex.substr(i*2,2),16); return out; }
+function u32ToBytes(n){ const b=new Uint8Array(4); b[0]=(n>>>24)&255; b[1]=(n>>>16)&255; b[2]=(n>>>8)&255; b[3]=n&255; return b; }
+function randomBytes(n){ const b=new Uint8Array(n); crypto.getRandomValues(b); return b; }
+function concat(...arrs){ let len=0; for(const a of arrs) len+=a.length; const o=new Uint8Array(len); let p=0; for(const a of arrs){ o.set(a,p); p+=a.length; } return o; }
+function group(s){ return s.match(/.{1,5}/g).join('-'); }
+
+async function makeKey(secret, hours){
+  const expMin = Math.floor(Date.now()/60000) + Math.floor(hours*60); // minutes
+  const rnd = randomBytes(3);
+  const payload = concat(u32ToBytes(expMin>>>0), rnd); // 7 bytes
+  const sig = await hmacSha256(secret, payload);
+  const tokenBytes = concat(payload, sig.slice(0,10)); // 17 bytes -> 28 base32 chars
+  const token = group(toBase32(tokenBytes));
+  return { key: 'CM-' + token, expires_at: new Date(expMin*60000).toISOString().replace(/\.\d{3}Z$/,'Z') };
+}
+
+function toggleCustom(){
+  const p = document.getElementById('preset').value;
+  const h = document.getElementById('hours');
+  h.style.display = (p==='custom') ? 'block' : 'none';
+  if(p!=='custom') h.value = p;
+}
+toggleCustom();
+
+function loadHistory(){
+  try{ return JSON.parse(localStorage.getItem('cm_keys_history')||'[]'); }catch(e){ return []; }
+}
+function saveHistory(list){ localStorage.setItem('cm_keys_history', JSON.stringify(list.slice(0,200))); }
+function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); }
+function renderHistory(){
+  const list = loadHistory();
+  const tb = document.getElementById('tbody'); tb.innerHTML='';
+  if(!list.length){ tb.innerHTML='<tr><td colspan="4" class="small">Sin keys aún.</td></tr>'; return; }
+  const now = Date.now();
+  for(const k of list){
+    const exp = Date.parse(k.expires_at);
+    const active = exp > now;
+    const tr=document.createElement('tr');
+    tr.innerHTML = `<td class="key" style="font-size:12px">${escapeHtml(k.key)}</td><td class="small">${escapeHtml(k.expires_at)}</td><td class="small">${escapeHtml(k.note||'')}</td><td>${active?'<span class="pill p-ok">Activa</span>':'<span class="pill p-bad">Expirada</span>'}</td>`;
+    tb.appendChild(tr);
+  }
+}
+function clearHistory(){ localStorage.removeItem('cm_keys_history'); renderHistory(); }
+
+async function generateKey(){
+  const msg = document.getElementById('genMsg'); msg.className='msg'; msg.textContent='';
+  const secret = document.getElementById('secret').value;
+  const preset = document.getElementById('preset').value;
+  const hours = parseFloat(preset==='custom' ? document.getElementById('hours').value : preset);
+  const note = document.getElementById('note').value.trim();
+  if(!secret){ msg.className='msg bad'; msg.textContent='Ingresa el secreto admin.'; return; }
+  if(!hours || hours <= 0){ msg.className='msg bad'; msg.textContent='Duración inválida.'; return; }
+  msg.textContent='Generando...';
+  try{
+    const r = await makeKey(secret, hours);
+    document.getElementById('lastKey').style.display='block';
+    document.getElementById('lastKeyVal').textContent = r.key;
+    document.getElementById('lastKeyExp').textContent = 'Expira: ' + r.expires_at + ' (UTC) — Duración: ' + hours + 'h';
+    msg.className='msg ok'; msg.textContent='Key generada (firmada). Cópiala y pégala en la app.';
+    const list = loadHistory();
+    list.unshift({key:r.key, expires_at:r.expires_at, note, created_at:new Date().toISOString()});
+    saveHistory(list); renderHistory();
+  }catch(e){
+    msg.className='msg bad'; msg.textContent='Error: ' + (e && e.message ? e.message : e);
+  }
+}
+renderHistory();
+</script>
+</body>
+</html>
